@@ -18,6 +18,7 @@ import {
   subFrac,
   timeToBeat,
 } from './beatMath';
+import { decodeTjaBytes, parseTja } from './tjaImport';
 import { createDemoChart, createDemoWavBlob, createEmptyChart } from './demoChart';
 import { clearSessionDB, loadSessionFromDB, saveSessionToDB } from './storage';
 import { convertMcToTjaString, encodeShiftJIS, sanitizeFilename } from './tjaExport';
@@ -34,6 +35,12 @@ const DEFAULT_KEYBINDS: Keybinds = {
   gridNext: 'ArrowRight',
   zoomIn: 'Equal',
   zoomOut: 'Minus',
+  toolDonKa: 'KeyQ',
+  toolRenda: 'KeyW',
+  toolBalloon: 'KeyE',
+  toolSize: 'KeyR',
+  btnSelectMode: 'KeyA',
+  toolFx: 'KeyS',
 };
 
 const KEY_LABELS: Record<string, string> = {
@@ -42,7 +49,15 @@ const KEY_LABELS: Record<string, string> = {
   gridNext: '次のグリッドへ',
   zoomIn: 'ズーム拡大',
   zoomOut: 'ズーム縮小',
+  toolDonKa: 'ドン/カッ 選択・切替',
+  toolRenda: '連打 切替',
+  toolBalloon: '風船 切替',
+  toolSize: 'Size 切替',
+  btnSelectMode: '範囲選択 切替',
+  toolFx: 'FXパネル 切替',
 };
+
+const TOOL_KEYS = ['toolDonKa', 'toolRenda', 'toolBalloon', 'toolSize', 'btnSelectMode', 'toolFx'];
 
 let UI = 1;
 let RULER_W = 104;
@@ -497,6 +512,11 @@ async function handleSelectedFiles(fileList: FileList | null): Promise<void> {
     if (json?.meta?.mode === 5) state.pendingFiles.mcs.push({ name, json });
     else rejected++;
   };
+  const pushTja = (fileName: string, data: Uint8Array): void => {
+    const charts = parseTja(decodeTjaBytes(data), fileName.replace(/\.tja$/i, ''));
+    if (charts.length === 0) showToast(`${fileName} に譜面 (#START) が見つかりません`);
+    for (const c of charts) state.pendingFiles.mcs.push(c);
+  };
   for (const f of files) {
     const lower = f.name.toLowerCase();
     if (lower.endsWith('.mcz') || lower.endsWith('.zip')) {
@@ -510,6 +530,8 @@ async function handleSelectedFiles(fileList: FileList | null): Promise<void> {
           if (eLower.endsWith('.mc')) {
             const txt = new TextDecoder('utf-8').decode(data).replace(/^\uFEFF/, '');
             pushMc(base, JSON.parse(txt) as McChart);
+          } else if (eLower.endsWith('.tja')) {
+            pushTja(base, data);
           } else if (/\.(ogg|mp3|wav|m4a|flac)$/.test(eLower)) {
             state.pendingFiles.audios.set(base, blob);
           } else if (/\.(png|jpg|jpeg|webp)$/.test(eLower)) {
@@ -526,6 +548,12 @@ async function handleSelectedFiles(fileList: FileList | null): Promise<void> {
       } catch {
         showToast(`${f.name} のJSON解析に失敗しました`);
       }
+    } else if (lower.endsWith('.tja')) {
+      try {
+        pushTja(f.name, new Uint8Array(await f.arrayBuffer()));
+      } catch {
+        showToast(`${f.name} の読み込みに失敗しました`);
+      }
     } else if (/\.(ogg|mp3|wav|m4a|flac)$/.test(lower)) {
       state.pendingFiles.audios.set(f.name, f);
     } else if (/\.(png|jpg|jpeg|webp)$/.test(lower)) {
@@ -539,7 +567,7 @@ async function handleSelectedFiles(fileList: FileList | null): Promise<void> {
         : `太鼓 (mode 5) 以外の譜面 ${rejected} 件は読み込みませんでした`
     );
   } else if (state.pendingFiles.mcs.length === 0 && state.pendingFiles.audios.size === 0 && state.pendingFiles.images.size === 0) {
-    showToast('読み込めるファイルがありません（.mc / .mcz / 音源 / 画像）');
+    showToast('読み込めるファイルがありません（.mc / .mcz / .tja / 音源 / 画像）');
   }
   renderPendingFilesUI();
 }
@@ -1583,9 +1611,24 @@ function scrubMinimapAt(clientY: number): void {
   seekToTime(ratio * getMaxChartTime());
 }
 
+editorCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
 editorCanvas.addEventListener('pointerdown', (e) => {
   if (!state.chart) return;
   closeAllPopups();
+  if (e.button === 2) {
+    e.preventDefault();
+    if (e.clientX - editorCanvas.getBoundingClientRect().left >= PLAY_X && isInsideLaneY(e.clientY)) {
+      const hit = findNoteAtBeat(clientToBeat(e.clientX));
+      const idx = hit && state.chart ? state.chart.note.indexOf(hit) : -1;
+      if (idx >= 0) {
+        state.chart.note.splice(idx, 1);
+        scheduleAutoSave();
+        renderAll();
+      }
+    }
+    return;
+  }
   try {
     editorCanvas.setPointerCapture(e.pointerId);
   } catch {
@@ -2750,6 +2793,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === kb.zoomOut) {
     e.preventDefault();
     setZoom(state.pxPerBeat - 16);
+  } else if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !tpActive) {
+    const id = TOOL_KEYS.find((k) => kb[k] === e.code);
+    if (id) {
+      e.preventDefault();
+      $(id).click();
+    }
   }
 });
 

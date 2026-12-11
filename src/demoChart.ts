@@ -39,14 +39,14 @@ export function createDemoChart(): McChart {
   return {
     meta: {
       $ver: 0,
-      creator: 'Tw-Editor',
+      creator: '',
       background: '',
       version: 'Oni Lv.8',
       preview: 0,
       id: 0,
       mode: 5,
       time: Math.floor(Date.now() / 1000),
-      song: { title: 'Demo Rhythm', artist: 'Built-in Synth', id: 0 },
+      song: { title: 'Demo Rhythm', artist: '', id: 0 },
       mode_ext: { bar_begin: 0 },
     },
     time: [{ beat: [0, 0, 1], bpm: 136 }],
