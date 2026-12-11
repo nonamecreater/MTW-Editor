@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MT Editor</title>
+</head>
+<body class="relative w-full h-full overflow-hidden bg-[#0b0d12]">
+
+  <!-- ==================== START SCREEN ==================== -->
+  <div id="startScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#090b10]/95 p-4 overflow-y-auto">
+    <div class="w-full max-w-2xl rounded-2xl border border-gray-800 bg-[#151923] p-5 sm:p-7 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">MT Editor</h1>
+        </div>
+        <button id="btnOpenLicenseStart" class="px-3 py-1.5 rounded-lg border border-gray-700 bg-gray-800/70 hover:bg-gray-700 text-xs text-gray-300">
+          ライセンス表記
+        </button>
+      </div>
+
+      <!-- Restore IndexedDB Session -->
+      <div id="restoreBanner" class="hidden mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-sm font-semibold text-amber-300">前回の作業データが見つかりました</div>
+          <div id="restoreInfo" class="text-xs text-amber-200/80 mt-0.5"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRestoreSession" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-950 font-semibold text-xs sm:text-sm">前回の続きを開く</button>
+          <button id="btnClearSession" class="px-2.5 py-2 rounded-lg border border-amber-500/40 hover:bg-amber-500/20 text-amber-200 text-xs">削除</button>
+        </div>
+      </div>
+
+      <!-- Drop Zone -->
+      <div id="dropZone" class="rounded-xl border-2 border-dashed border-gray-700 hover:border-sky-500/70 bg-[#10131b] p-5 text-center transition-colors cursor-pointer">
+        <input id="fileInput" type="file" multiple class="hidden" />
+        <div class="text-sm sm:text-base font-medium text-gray-200">.mc / .mcz / 音源 / 背景画像をドロップ、またはクリックして選択</div>
+        <p class="text-xs text-gray-400 mt-1">複数ファイルをまとめて選択できます（.mcz は自動で展開されます）</p>
+      </div>
+
+      <!-- Loaded Files Preview -->
+      <div id="loadedFilesBox" class="hidden mt-4 rounded-xl border border-gray-800 bg-[#11141c] p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">選択されたファイル</span>
+          <button id="btnResetFiles" class="text-xs text-gray-400 hover:text-white">クリア</button>
+        </div>
+        <div id="mcSelectWrap" class="hidden">
+          <label class="block text-xs text-gray-400 mb-1">開く譜面 (.mc)</label>
+          <select id="mcSelect" class="w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white"></select>
+        </div>
+        <div id="fileSummaryList" class="text-xs text-gray-300 space-y-1"></div>
+        <button id="btnStartEditor" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold text-sm transition-colors">
+          エディターを開く
+        </button>
+        <button id="btnCreateFromAudio" class="hidden w-full py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-bold text-sm transition-colors">
+          読み込んだ音源で新規作成
+        </button>
+      </div>
+
+      <!-- Quick Start -->
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button id="btnOpenDemo" class="rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-3 text-sm font-semibold text-emerald-300">
+          デモ譜面で開く
+        </button>
+        <button id="btnCreateNew" class="rounded-xl border border-gray-700 bg-gray-800/80 hover:bg-gray-700 px-4 py-3 text-sm font-semibold text-gray-200">
+          空の譜面を新規作成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FULL-BLEED EDITOR SHELL ==================== -->
+  <div id="editorShell" class="relative w-full h-full flex overflow-hidden">
+
+    <!-- Main Interactive Canvas Area -->
+    <div id="canvasWrap" class="relative flex-1 min-w-0 h-full overflow-hidden">
+      <canvas id="editorCanvas" class="block w-full h-full"></canvas>
+
+      <!-- Top-Left Zoom Controls -->
+      <div class="ui-tl absolute top-2 left-1.5 z-20 flex flex-col gap-1.5">
+        <button id="btnZoomOut" class="w-9 h-7 rounded-md border border-gray-400/60 bg-gray-700/85 hover:bg-gray-600 text-white font-bold text-base flex items-center justify-center shadow-sm" title="ズーム縮小">－</button>
+        <button id="btnZoomIn" class="w-9 h-7 rounded-md border border-gray-400/60 bg-gray-700/85 hover:bg-gray-600 text-white font-bold text-base flex items-center justify-center shadow-sm" title="ズーム拡大">＋</button>
+      </div>
+
+      <!-- Center-Left Play/Pause Button -->
+      <button id="btnPlayPause" class="ui-tl absolute z-20 w-16 h-16 rounded-2xl border-2 border-gray-200/80 bg-gray-600/85 hover:bg-gray-500 text-white flex items-center justify-center shadow-lg" title="再生 / 停止">
+        <svg id="iconPlay" class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="iconPause" class="hidden w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+      </button>
+
+      <!-- Compact Floating HUD -->
+      <div class="ui-tl ui-hud absolute z-20 flex items-center gap-2 flex-wrap pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2 rounded-lg bg-black/65 backdrop-blur-xs border border-white/10 px-2.5 py-1 text-[11px] font-mono text-gray-200">
+          <span id="hudTime">00:00.000</span>
+          <span class="text-gray-500">|</span>
+          <span id="hudBeat">0 + 0/1</span>
+          <span class="text-gray-500">|</span>
+          <span id="hudBpm">BPM 120</span>
+          <span class="text-gray-500">|</span>
+          <span id="hudDiv">1/4</span>
+          <span id="saveStatus" class="text-emerald-400/90 ml-1">自動保存待機</span>
+        </div>
+        <button id="btnBackToStart" class="pointer-events-auto px-2.5 py-1 rounded-lg bg-black/65 hover:bg-gray-800 border border-white/15 text-[11px] text-gray-200">
+          ファイル
+        </button>
+        <button id="btnStop" class="pointer-events-auto px-2 py-1 rounded-lg bg-black/65 hover:bg-gray-800 border border-white/15 text-[11px] text-gray-200">
+          先頭へ
+        </button>
+      </div>
+
+      <!-- Pending Action Banner -->
+      <div id="actionBanner" class="ui-tc hidden absolute top-12 left-1/2 -translate-x-1/2 z-30 rounded-full border border-amber-400/60 bg-amber-950/90 px-4 py-1 text-xs font-semibold text-amber-200 shadow-lg flex items-center gap-2">
+        <span id="actionBannerText"></span>
+        <button id="btnCancelAction" class="px-2 py-0.5 rounded-full bg-amber-500/30 hover:bg-amber-500/50 text-amber-100">取消</button>
+      </div>
+
+      <!-- Selection Floating Action Bar -->
+      <div id="selectionBar" class="ui-bc hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 rounded-2xl border-2 border-sky-500/50 bg-gray-900/95 backdrop-blur-sm px-4 py-3 flex items-center gap-2.5 text-base font-semibold shadow-2xl whitespace-nowrap">
+        <span class="text-sky-300 font-bold mr-1">範囲選択中</span>
+        <button id="btnCopySel" class="sel-btn bg-gray-700 hover:bg-gray-600">コピー</button>
+        <button id="btnCutSel" class="sel-btn bg-gray-700 hover:bg-gray-600">カット</button>
+        <button id="btnPasteSel" class="sel-btn bg-gray-700 hover:bg-gray-600">ペースト</button>
+        <button id="btnFlipPasteSel" class="sel-btn bg-gray-700 hover:bg-gray-600">反転ペースト</button>
+        <button id="btnDeleteSel" class="sel-btn bg-rose-600/90 hover:bg-rose-500 text-white">削除</button>
+      </div>
+
+
+    </div>
+
+    <!-- ==================== FLYOUT POPUPS ==================== -->
+    <div id="moreFlyout" class="ui-fly-t hidden absolute right-36 top-2 z-30 flex flex-col gap-1 p-2 rounded-xl border border-white/15 bg-black/90 backdrop-blur-md shadow-2xl w-48 text-xs" style="--ft: 8px">
+      <button id="dockMeta" class="text-left px-3 py-2 rounded-lg hover:bg-white/10">譜面情報 (メタデータ / offset)</button>
+      <button id="btnSetBarBegin" class="text-left px-3 py-2 rounded-lg hover:bg-white/10">小節開始位置を現在の拍に設定</button>
+      <div class="my-1 border-t border-gray-800"></div>
+      <button id="btnExportMc" class="text-left px-3 py-2 rounded-lg hover:bg-white/10 text-emerald-300">.mc 書き出し</button>
+      <button id="btnExportMcz" class="text-left px-3 py-2 rounded-lg hover:bg-white/10 text-emerald-300">.mcz 書き出し</button>
+      <button id="btnExportTja" class="text-left px-3 py-2 rounded-lg hover:bg-white/10 text-sky-300">TJA 書き出し (.tja)</button>
+      <button id="btnExportTjaZip" class="text-left px-3 py-2 rounded-lg hover:bg-white/10 text-sky-300">TJA パッケージ (.zip)</button>
+      <div class="my-1 border-t border-gray-800"></div>
+      <button id="btnOpenLicenseTop" class="text-left px-3 py-2 rounded-lg hover:bg-white/10 text-gray-400">ライセンス表記</button>
+    </div>
+
+    <div id="divideFlyout" class="ui-fly-b hidden absolute right-36 bottom-2 z-30 p-2 rounded-xl border border-white/20 bg-black/90 backdrop-blur-md shadow-2xl">
+      <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-center font-mono text-xs" id="divideGrid"></div>
+    </div>
+
+    <div id="speedFlyout" class="ui-fly-b hidden absolute right-36 bottom-12 z-30 p-1.5 rounded-xl border border-white/20 bg-black/90 backdrop-blur-md shadow-2xl flex flex-col gap-0.5 font-mono text-xs w-16 text-center"></div>
+
+    <div id="volumeFlyout" class="ui-fly-t hidden absolute right-36 top-28 z-30 p-3 rounded-xl border border-white/20 bg-black/90 backdrop-blur-md shadow-2xl w-56 space-y-3 text-xs">
+      <div class="font-bold text-gray-200">音量設定</div>
+      <label class="block space-y-1">
+        <div class="flex justify-between text-gray-300"><span>曲の音量 (BGM)</span><span id="songVolLabel" class="font-mono">30%</span></div>
+        <input id="songVolSlider" type="range" min="0" max="100" value="30" class="w-full accent-sky-400" />
+      </label>
+      <label class="block space-y-1">
+        <div class="flex justify-between text-gray-300"><span>ノーツ音量 (SE)</span><span id="noteVolLabel" class="font-mono">30%</span></div>
+        <input id="noteVolSlider" type="range" min="0" max="100" value="30" class="w-full accent-rose-400" />
+      </label>
+    </div>
+
+    <!-- FX & Gradient Drawer -->
+    <div id="fxDrawer" class="fx-big ui-fly-t ui-drawer hidden absolute right-36 top-2 max-h-[calc(100vh-16px)] z-30 w-80 max-w-[82vw] rounded-xl border border-white/20 bg-[#11151e]/95 backdrop-blur-md p-3.5 overflow-y-auto panel-scroll space-y-2.5 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-gray-200">FX パネル</h2>
+        <div class="flex items-center gap-1.5">
+          <button id="btnToggleGradient" class="px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold">Gradient</button>
+          <button id="btnCloseFx" class="w-16 px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-xs text-gray-300">✕</button>
+        </div>
+      </div>
+
+      <div id="fxModesGrid" class="grid grid-cols-4 gap-1">
+        <button data-fxmode="Notes" class="py-2 rounded-md border text-xs font-semibold">Notes</button>
+        <button data-fxmode="HS" class="py-2 rounded-md border text-xs font-semibold">HS</button>
+        <button data-fxmode="Bar" class="py-2 rounded-md border text-xs font-semibold">Bar</button>
+        <button data-fxmode="Sign" class="py-2 rounded-md border text-xs font-semibold">Sign</button>
+        <button data-fxmode="Erase" class="py-2 rounded-md border text-xs font-semibold">Erase</button>
+        <button data-fxmode="Show" class="py-2 rounded-md border text-xs font-semibold">Show</button>
+        <button data-fxmode="GGT" class="py-2 rounded-md border text-xs font-semibold">GGT</button>
+        <button data-fxmode="Scroll" class="py-2 rounded-md border text-xs font-semibold">Scroll</button>
+      </div>
+
+      <div id="fxStatusLine" class="rounded-lg border border-gray-800 bg-[#0b0e14] px-2.5 py-1.5 text-[11px] font-mono text-sky-300 break-all">
+        here: HS 1, scroll 1, beats/bar 4
+      </div>
+
+      <div id="fxPanelHS" class="fx-val-panel rounded-xl border border-gray-700 bg-[#171b26] p-3 space-y-2">
+        <div class="flex items-center gap-2 text-xs">
+          <span class="font-semibold text-cyan-300">HS</span>
+          <button id="btnFxHsPreset" class="px-3 rounded-md bg-gray-800 hover:bg-gray-700 text-cyan-200 font-mono">1.0</button>
+          <span id="fxHsVal" class="ml-auto font-mono font-bold text-white">1.5</span>
+        </div>
+        <div class="grid grid-cols-5 gap-1">
+          <button data-hs-delta="-0.5" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-0.5</button>
+          <button data-hs-delta="-0.1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-0.1</button>
+          <button data-hs-delta="0.1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+0.1</button>
+          <button data-hs-delta="0.5" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+0.5</button>
+          <button id="btnFxHsInput" class="py-1 rounded-sm bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-200 text-[11px]">Input</button>
+        </div>
+      </div>
+
+      <div id="fxPanelScroll" class="fx-val-panel rounded-xl border border-gray-700 bg-[#171b26] p-3 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-purple-300">Scroll</span>
+          <span id="fxScrollVal" class="font-mono font-bold text-white">1</span>
+        </div>
+        <div class="grid grid-cols-5 gap-1">
+          <button data-scroll-delta="-0.5" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-0.5</button>
+          <button data-scroll-delta="-0.1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-0.1</button>
+          <button data-scroll-delta="0.1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+0.1</button>
+          <button data-scroll-delta="0.5" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+0.5</button>
+          <button id="btnFxScrollInput" class="py-1 rounded-sm bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 text-[11px]">Input</button>
+        </div>
+      </div>
+
+      <div id="fxPanelSign" class="fx-val-panel rounded-xl border border-gray-700 bg-[#171b26] p-3 space-y-2">
+        <div class="flex items-center gap-2 text-xs">
+          <span class="font-semibold text-orange-300">1小節の拍数 (Sign)</span>
+          <button id="btnFxSignPreset" class="px-3 rounded-md bg-gray-800 hover:bg-gray-700 text-orange-200 font-mono">4</button>
+          <span id="fxSignVal" class="ml-auto font-mono font-bold text-white">4</span>
+        </div>
+        <div class="grid grid-cols-5 gap-1">
+          <button data-sign-delta="-1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-1</button>
+          <button data-sign-delta="-0.25" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">-0.25</button>
+          <button data-sign-delta="0.25" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+0.25</button>
+          <button data-sign-delta="1" class="py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">+1</button>
+          <button id="btnFxSignInput" class="py-1 rounded-sm bg-orange-600/30 hover:bg-orange-600/50 text-orange-200 text-[11px]">Input</button>
+        </div>
+      </div>
+
+      <button id="btnFxApply" class="hidden w-full rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold">Apply（現在位置に入力）</button>
+
+      <div id="gradientPanel" class="hidden rounded-xl border border-emerald-500/40 bg-[#151c1d] p-3 space-y-2.5 text-sm">
+        <div class="font-bold text-emerald-300">HS グラデーション</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="rounded-sm bg-gray-900/90 p-1.5 space-y-1">
+            <div class="text-[11px] text-gray-400">Start: <span id="gradStartLabel" class="text-white font-mono">未設定</span></div>
+            <div class="flex gap-1">
+              <button id="btnGradPickStart" class="flex-1 py-1 rounded-sm bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 text-[11px]">Pick</button>
+              <button id="btnGradCurStart" class="flex-1 py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">現在の拍</button>
+            </div>
+          </div>
+          <div class="rounded-sm bg-gray-900/90 p-1.5 space-y-1">
+            <div class="text-[11px] text-gray-400">End: <span id="gradEndLabel" class="text-white font-mono">未設定</span></div>
+            <div class="flex gap-1">
+              <button id="btnGradPickEnd" class="flex-1 py-1 rounded-sm bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 text-[11px]">Pick</button>
+              <button id="btnGradCurEnd" class="flex-1 py-1 rounded-sm bg-gray-800 hover:bg-gray-700 text-[11px]">現在の拍</button>
+            </div>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-gray-300">From: <strong id="gradFromVal" class="font-mono">1</strong></span>
+            <div class="flex gap-1">
+              <button data-grad-from="-0.1" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">-0.1</button>
+              <button data-grad-from="0.1" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">+0.1</button>
+              <button id="btnGradFromInput" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">Input</button>
+              <button id="btnGradFromFetch" class="px-2 py-0.5 rounded-sm bg-emerald-700/40 hover:bg-emerald-700/60 text-[10px]">Start値</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-gray-300">To: <strong id="gradToVal" class="font-mono">2</strong></span>
+            <div class="flex gap-1">
+              <button data-grad-to="-0.1" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">-0.1</button>
+              <button data-grad-to="0.1" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">+0.1</button>
+              <button id="btnGradToInput" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700">Input</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="block">
+            <span class="text-[11px] text-gray-400">刻み</span>
+            <select id="gradDensitySelect" class="mt-0.5 w-full rounded-sm bg-gray-900 border border-gray-700 px-1.5 py-1 text-xs">
+              <option value="1">1 / 拍</option>
+              <option value="2">2 / 拍</option>
+              <option value="4" selected>4 / 拍</option>
+              <option value="8">8 / 拍</option>
+              <option value="16">16 / 拍</option>
+              <option value="grid">グリッド</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-[11px] text-gray-400">カーブ</span>
+            <select id="gradCurveSelect" class="mt-0.5 w-full rounded-sm bg-gray-900 border border-gray-700 px-1.5 py-1 text-xs">
+              <option value="linear">直線 (t)</option>
+              <option value="easeIn">ease-in (t²)</option>
+              <option value="easeOut">ease-out</option>
+              <option value="smoothstep">smoothstep</option>
+            </select>
+          </label>
+        </div>
+        <div id="gradStatusLine" class="text-[11px] font-mono text-emerald-200/90">Start と End を設定</div>
+        <button id="btnGradApply" class="w-full py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold">Apply</button>
+      </div>
+    </div>
+
+    <!-- ==================== ALWAYS-VISIBLE EDIT TOOL STRIP ==================== -->
+    <aside class="ui-strip shrink-0 h-full border-l border-white/15 bg-[#10131b]/90 backdrop-blur-md z-20" style="--w: 80px">
+      <div class="ui-inner flex flex-col items-stretch justify-center gap-2 px-1.5 py-2 text-xs">
+      <button id="toolDonKa" class="flex flex-col items-center justify-center gap-1 py-2.5 px-1 rounded-xl border border-transparent font-bold transition-colors" title="クリックで選択 / 再クリックでドン・カッ切替">
+        <span class="note-ico-box"><span id="dotDonKa" class="note-ico w-5 h-5 rounded-full bg-rose-500 border-2 border-white shadow-sm"></span></span>
+        <span id="labelDonKa" class="text-[11px]">ドン</span>
+      </button>
+      <button id="toolRenda" class="flex flex-col items-center justify-center gap-1 py-2.5 px-1 rounded-xl border border-transparent font-bold transition-colors">
+        <span class="note-ico-box"><span class="note-ico w-6 h-3.5 rounded-full bg-amber-400 border-2 border-white shadow-sm"></span></span>
+        <span class="text-[11px]">連打</span>
+      </button>
+      <button id="toolBalloon" class="flex flex-col items-center justify-center gap-1 py-2.5 px-1 rounded-xl border border-transparent font-bold transition-colors">
+        <span class="note-ico-box"><span class="note-ico w-5 h-5 rounded-full bg-orange-500 border-2 border-white shadow-sm"></span></span>
+        <span class="text-[11px]">風船</span>
+      </button>
+      <button id="toolSize" class="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border border-gray-700 bg-gray-800/80 hover:bg-gray-700 font-semibold">
+        <span class="text-[10px] text-gray-400">Size</span>
+        <span id="toolSizeBadge" class="px-2 py-0.5 rounded-sm bg-gray-700 text-[11px] font-bold">小</span>
+      </button>
+      <button id="btnSelectMode">範囲<br />OFF</button>
+      <button id="toolFx" class="flex flex-col items-center justify-center gap-1 py-2.5 px-1 rounded-xl border border-transparent font-bold transition-colors">
+        <span class="px-2 py-0.5 rounded-sm border border-gray-400 text-[11px]">FX</span>
+      </button>
+      </div>
+    </aside>
+
+    <!-- ==================== RIGHT VERTICAL ICON DOCK ==================== -->
+    <aside class="ui-strip shrink-0 h-full border-l border-white/15 bg-black/85 backdrop-blur-md z-30" style="--w: 54px">
+      <div class="ui-inner flex flex-col items-center justify-between py-2.5 px-1">
+      <div class="flex flex-col items-center gap-2">
+        <button id="dockMore" class="dock-btn hover:bg-white/15 text-white" title="More (書き出し など)">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        </button>
+
+        <button id="dockTestPlay" class="dock-btn hover:bg-white/15 text-emerald-300" title="テストプレイ (Auto)">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+        </button>
+
+        <button id="dockBpm" class="dock-btn hover:bg-white/15 text-white" title="BPM / Timing 編集">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L5 21h14L12 3z"/><path d="M12 17l5-9"/></svg>
+        </button>
+
+        <button id="dockVolume" class="dock-btn hover:bg-white/15 text-white" title="音量設定 (曲 / ノーツ)">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+
+        <button id="dockConfig" class="dock-btn hover:bg-white/15 text-white" title="Config">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+      </div>
+
+      <div class="flex flex-col items-center gap-2">
+        <button id="btnChartSpeed" class="w-11 h-11 rounded-lg bg-gray-600/80 hover:bg-gray-500 text-white font-mono font-bold text-xs flex items-center justify-center shadow-sm" title="Chart Speed (1x〜2x)">
+          <span id="chartSpeedLabel">1x</span>
+        </button>
+
+        <button id="dockSpeed" class="dock-btn hover:bg-white/15 text-white" title="再生速度 (0.1x〜1.0x)">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+        </button>
+
+        <button id="dockDivide" class="dock-btn hover:bg-white/15 text-white" title="分割数 (Divide)">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M6 7h4"/><path d="M6 12h6"/><path d="M6 17h4"/></svg>
+        </button>
+      </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== TEST PLAY (AUTO) OVERLAY ==================== -->
+  <div id="testPlayScreen" class="hidden fixed inset-0 z-40 flex flex-col bg-[#0a0c12]">
+    <div class="shrink-0 flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 bg-black/60 backdrop-blur-sm text-xs">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold">AUTO TEST PLAY</span>
+        <span id="tpTitle" class="min-w-0 truncate font-semibold text-white"></span>
+        <span id="tpSpeedInfo" class="shrink-0 whitespace-nowrap font-mono text-sky-300">1x</span>
+      </div>
+      <div class="shrink-0 flex items-center gap-2">
+        <button id="btnTpRetry" class="whitespace-nowrap px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold">リトライ</button>
+        <button id="btnTpPause" class="whitespace-nowrap px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold">一時停止</button>
+        <button id="btnTpExit" class="whitespace-nowrap px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold">エディターに戻る</button>
+      </div>
+    </div>
+    <div class="relative flex-1 min-h-0">
+      <canvas id="testPlayCanvas" class="block w-full h-full"></canvas>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS & BPM DRAWER ==================== -->
+  <div id="tpStartModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-xs rounded-2xl border border-gray-700 bg-[#181c26] p-5 space-y-3 shadow-2xl">
+      <h3 class="text-base font-bold text-white text-center">テストプレイ</h3>
+      <button id="btnTpStartBegin" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold text-sm">最初からテスト</button>
+      <button id="btnTpStartCur" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold text-sm">現在位置からテスト</button>
+      <button id="btnTpStartCancel" class="w-full py-2 rounded-xl border border-gray-600 bg-gray-800 hover:bg-gray-700 text-xs">キャンセル</button>
+    </div>
+  </div>
+
+  <div id="chartSpeedModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-xs rounded-2xl border border-gray-700 bg-[#181c26] p-5 text-center space-y-4 shadow-2xl">
+      <h3 class="text-base font-bold text-white">Chart Speed</h3>
+      <div id="chartSpeedModalVal" class="text-2xl font-mono font-bold text-sky-300">1x</div>
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btnCsInput" class="py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold text-xs">Input</button>
+        <button id="btnCsReset" class="py-2 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-xs">1x</button>
+        <button id="btnCsClose" class="py-2 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-xs">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="numInputModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-xs rounded-2xl border border-gray-700 bg-[#181c26] p-5 space-y-3 shadow-2xl">
+      <h3 id="numInputTitle" class="text-sm font-bold text-white">数値を入力</h3>
+      <input id="numInputField" type="number" step="any" class="w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-sm text-white font-mono" />
+      <div class="flex justify-end gap-2">
+        <button id="btnNumCancel" class="px-3 py-1.5 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-xs">キャンセル</button>
+        <button id="btnNumOk" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold text-xs">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="metaModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-lg max-h-[88vh] overflow-y-auto panel-scroll rounded-2xl border border-gray-700 bg-[#181c26] p-5 space-y-3 shadow-2xl text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">譜面情報 (meta / 音源)</h3>
+        <button id="btnCloseMeta" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700">閉じる</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label class="block">曲名 (title)<input id="metaTitle" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">アーティスト (artist)<input id="metaArtist" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">原語曲名 (titleorg)<input id="metaTitleOrg" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">原語アーティスト (artistorg)<input id="metaArtistOrg" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">難易度名 (version)<input id="metaVersion" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">作者 (creator)<input id="metaCreator" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">背景ファイル名 (background)<input id="metaBg" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">プレビュー開始 (ms)<input id="metaPreview" type="number" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white font-mono" /></label>
+        <label class="block">音源ファイル名 (sound)<input id="metaSound" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white" /></label>
+        <label class="block">音源オフセット (ms)<input id="metaOffset" type="number" class="mt-1 w-full rounded-sm bg-gray-900 border border-gray-700 px-2.5 py-1.5 text-white font-mono" /></label>
+      </div>
+      <div class="rounded-lg border border-gray-800 bg-gray-900/60 p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-gray-300">小節の開始地点 (bar_begin)</span>
+          <button id="btnMetaBarCur" type="button" class="px-2 py-0.5 rounded-sm bg-sky-500/20 hover:bg-sky-500/35 text-sky-300">現在の拍を入れる</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <label>拍(整数)<input id="metaBarInt" type="number" min="0" value="0" class="mt-0.5 w-full rounded-sm bg-gray-900 border border-gray-700 px-2 py-1 font-mono text-white" /></label>
+          <label>分子<input id="metaBarNum" type="number" min="0" value="0" class="mt-0.5 w-full rounded-sm bg-gray-900 border border-gray-700 px-2 py-1 font-mono text-white" /></label>
+          <label>分母<input id="metaBarDen" type="number" min="1" value="1" class="mt-0.5 w-full rounded-sm bg-gray-900 border border-gray-700 px-2 py-1 font-mono text-white" /></label>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnSaveMeta" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold">反映</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bpmDrawer" class="ui-fly-t ui-bpm hidden fixed right-36 top-3 bottom-3 z-30 w-72 max-w-[80vw] rounded-xl border border-white/20 bg-black/80 backdrop-blur-md p-4 flex flex-col justify-between shadow-2xl text-xs">
+    <div class="flex flex-col min-h-0 flex-1">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-bold text-white">BPM list</h3>
+        <button id="btnCloseBpm" class="px-2 py-0.5 rounded-sm bg-gray-800 hover:bg-gray-700 text-gray-300">✕</button>
+      </div>
+      <div id="bpmList" class="flex-1 min-h-0 overflow-y-auto panel-scroll space-y-0.5 pr-1 font-mono"></div>
+    </div>
+    <div class="pt-3 border-t border-white/15 space-y-2.5 shrink-0">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-gray-200 font-semibold">Beat</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btnBpmUseCur" class="px-2 py-1 rounded-sm border border-white/30 bg-white/10 hover:bg-white/20 text-[11px] text-white whitespace-nowrap">現在位置</button>
+          <input id="bpmBeatInput" type="text" value="0:0/1" class="w-28 rounded-sm border border-white/50 bg-black/70 px-2 py-1 text-center font-mono text-white" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-gray-200 font-semibold">BPM</span>
+        <input id="bpmAddVal" type="number" step="any" value="120" class="w-28 rounded-sm border border-white/50 bg-black/70 px-2 py-1 text-center font-mono text-white" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="btnBpmAdd" class="py-2 rounded-sm border border-white/60 bg-white/10 hover:bg-white/20 text-white font-bold">Add</button>
+        <button id="btnBpmRemove" class="py-2 rounded-sm border border-white/60 bg-white/10 hover:bg-rose-500/30 text-white font-bold">Remove</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="keyConfigModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-md max-h-[85vh] overflow-y-auto panel-scroll rounded-2xl border border-gray-700 bg-[#181c26] p-5 space-y-3 shadow-2xl text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Config</h3>
+        <button id="btnCloseKeyConfig" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700">閉じる</button>
+      </div>
+      <div class="rounded-lg border border-gray-800 bg-gray-900/60 p-3 space-y-3">
+        <div class="font-semibold text-gray-200">表示</div>
+        <label class="block space-y-1">
+          <div class="flex justify-between text-gray-300"><span>ノーツ表示サイズ</span><span id="laneScaleLabel" class="font-mono">100%</span></div>
+          <input id="laneScaleSlider" type="range" min="40" max="150" step="5" value="100" class="w-full accent-amber-400" />
+        </label>
+        <label class="block space-y-1">
+          <div class="flex justify-between text-gray-300"><span>UIサイズ (画面に合わせて自動調整 × 補正)</span><span id="uiScaleLabel" class="font-mono">100%</span></div>
+          <input id="uiScaleSlider" type="range" min="50" max="150" step="5" value="100" class="w-full accent-sky-400" />
+        </label>
+        <div class="flex justify-end">
+          <button id="btnResetView" class="px-3 py-1 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700">表示を初期設定に戻す</button>
+        </div>
+      </div>
+      <div class="font-semibold text-gray-200 pt-1">キーコンフィグ</div>
+      <p class="text-gray-400">変更したい項目のボタンを押し、割り当てたいキーを押してください。</p>
+      <div id="keyConfigList" class="space-y-1.5"></div>
+      <div class="flex justify-between pt-2">
+        <button id="btnResetKeys" class="px-3 py-1.5 rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700">キーを初期設定に戻す</button>
+        <button id="btnSaveKeys" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-gray-950 font-bold">完了</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="licenseModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-lg max-h-[85vh] overflow-y-auto panel-scroll rounded-2xl border border-gray-700 bg-[#181c26] p-5 space-y-3 shadow-2xl text-xs text-gray-300">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">オープンソースライセンス</h3>
+        <button id="btnCloseLicense" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700">閉じる</button>
+      </div>
+      <p>本アプリの TJA 書き出し機能は <strong>mc2tja</strong>（luicat, MIT License, <span class="text-sky-400">https://github.com/luicat/mc2tja</span>）の仕様・アルゴリズムを移植しています。</p>
+      <pre class="whitespace-pre-wrap rounded-lg border border-gray-800 bg-[#0d1017] p-3 text-[11px] text-gray-300">MIT License
+
+Copyright (c) luicat (mc2tja)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+      <p class="text-gray-400">使用ライブラリ: fflate (MIT License), encoding-japanese (MIT License)</p>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-14 left-1/2 -translate-x-1/2 z-50 rounded-full border border-gray-600 bg-gray-900/95 px-4 py-1.5 text-xs font-semibold text-white shadow-xl pointer-events-none"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

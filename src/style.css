@@ -1,0 +1,202 @@
+@import 'tailwindcss';
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --ui: 1;
+  --uip: 1;
+}
+
+.ui-strip {
+  width: calc(var(--w) * var(--ui));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ui-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ui-sizer {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.ui-inner {
+  width: calc(100% / var(--ui));
+  scale: var(--ui);
+  transform-origin: top left;
+}
+
+.ui-tl {
+  scale: var(--ui);
+  transform-origin: top left;
+}
+
+.ui-hud {
+  top: calc(8px * var(--ui));
+  left: calc(164px * var(--ui));
+  max-width: calc((100% - 172px * var(--ui)) / var(--ui));
+}
+
+.ui-tc {
+  scale: var(--ui);
+  transform-origin: top center;
+}
+
+.ui-bc {
+  scale: var(--ui);
+  transform-origin: bottom center;
+}
+
+.ui-fly-t,
+.ui-fly-b {
+  right: calc(142px * var(--ui)) !important;
+  scale: var(--ui);
+}
+
+.ui-fly-t {
+  transform-origin: top right;
+  max-height: calc((100dvh - var(--ft, 112px) - 8px) / var(--ui));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.ui-fly-b {
+  transform-origin: bottom right;
+}
+
+.sel-btn {
+  min-width: 64px;
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+
+.sel-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.note-ico-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 1.75rem;
+}
+
+.note-ico {
+  display: block;
+}
+
+.note-big .note-ico {
+  scale: 1.32;
+}
+
+.ui-drawer {
+  scale: var(--uip);
+  max-height: calc((100dvh - 16px) / var(--uip)) !important;
+}
+
+.ui-bpm {
+  bottom: auto !important;
+  height: calc((100dvh - 24px) / var(--ui));
+}
+
+.fx-big button {
+  font-size: 14px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-radius: 8px;
+}
+
+.fx-big .fx-val-panel > div:first-child {
+  font-size: 15px;
+}
+
+.fx-big .fx-val-panel > div:first-child span:last-child {
+  font-size: 22px;
+}
+
+.fx-big #gradientPanel select {
+  font-size: 14px;
+  padding: 6px;
+}
+
+.fx-big #gradientPanel .text-\[11px\],
+.fx-big #gradientPanel .text-\[10px\] {
+  font-size: 13px;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d12;
+  color: #f3f4f6;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea, select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.panel-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: #4b5563;
+  border-radius: 3px;
+}
+
+canvas {
+  touch-action: none;
+}
+
+.dock-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  transition: background-color 0.12s ease, transform 0.06s ease;
+}
+
+.dock-btn:active {
+  transform: scale(0.94);
+}
+
+button,
+[role='button'],
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active {
+  filter: brightness(1.35);
+  transition: none;
+}
