@@ -1347,7 +1347,7 @@ function renderTestPlay(): void {
 
   tpCtx.fillStyle = isGgt ? 'rgba(69, 26, 3, 0.82)' : 'rgba(18, 22, 32, 0.86)';
   tpCtx.fillRect(0, laneTop, w, laneH);
-  tpCtx.strokeStyle = isGgt ? '#fbbf24' : 'rgba(255,255,255,0.5)';
+  tpCtx.strokeStyle = 'rgba(255,255,255,0.5)';
   tpCtx.lineWidth = 2;
   tpCtx.beginPath();
   tpCtx.moveTo(0, laneTop);
@@ -1426,11 +1426,6 @@ function renderTestPlay(): void {
   tpCtx.textAlign = 'center';
   tpCtx.textBaseline = 'middle';
   if (tpCombo > 0) tpCtx.fillText(`${tpCombo}`, judgeX, laneTop - 32 * UI);
-  if (isGgt) {
-    tpCtx.fillStyle = '#fbbf24';
-    tpCtx.font = `bold ${fpx(16)}px sans-serif`;
-    tpCtx.fillText('GOGO TIME!', w / 2, laneTop - 32 * UI);
-  }
 }
 
 // ==================== CANVAS INTERACTION ====================
