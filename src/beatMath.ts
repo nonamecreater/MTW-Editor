@@ -96,17 +96,25 @@ export function formatFrac(f: Frac): string {
 }
 
 type SortedTime = { beat: BeatArr; bpm: number; _f: Frac; _b: number; [key: string]: unknown };
+const DEFAULT_TIMES = [{ beat: [0, 0, 1] as BeatArr, bpm: 120 }];
 let sortedTimesSrc: unknown = null;
-let sortedTimesKey = '';
+let sortedTimesSnap: unknown[] = [];
 let sortedTimesVal: SortedTime[] = [];
 
 export function getSortedTimes(chart: McChart | null): SortedTime[] {
-  const arr = Array.isArray(chart?.time) ? chart.time : [{ beat: [0, 0, 1] as BeatArr, bpm: 120 }];
-  let key = '';
-  for (const t of arr) key += `${beatFloatOf(t.beat)}:${t.bpm};`;
-  if (arr === sortedTimesSrc && key === sortedTimesKey) return sortedTimesVal;
+  const arr = Array.isArray(chart?.time) ? chart.time : DEFAULT_TIMES;
+  if (arr === sortedTimesSrc && arr.length * 2 === sortedTimesSnap.length) {
+    let same = true;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i].beat !== sortedTimesSnap[i * 2] || arr[i].bpm !== sortedTimesSnap[i * 2 + 1]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return sortedTimesVal;
+  }
   sortedTimesSrc = arr;
-  sortedTimesKey = key;
+  sortedTimesSnap = arr.flatMap((t) => [t.beat, t.bpm]);
   sortedTimesVal = [...arr]
     .map((t) => ({ ...t, _f: beatArrToFrac(t.beat), _b: beatFloatOf(t.beat) }))
     .sort((a, b) => cmpFrac(a._f, b._f));

@@ -56,8 +56,7 @@ export function loadTaikoSe(): Promise<void> {
         const res = await fetch(import.meta.env.BASE_URL + SE_FILES[k]);
         if (!res.ok) return;
         seBuffers[k] = await ctx.decodeAudioData(await res.arrayBuffer());
-      } catch {
-      }
+      } catch {}
     })
   ).then(() => {});
   return seLoading;

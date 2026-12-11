@@ -63,7 +63,5 @@ export async function clearSessionDB(): Promise<void> {
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
     });
-  } catch {
-    // ignore
-  }
+  } catch {}
 }

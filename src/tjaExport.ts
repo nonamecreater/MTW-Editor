@@ -1,4 +1,3 @@
-import Encoding from 'encoding-japanese';
 import {
   addFrac,
   beatArrToFrac,
@@ -66,7 +65,7 @@ export function convertMcToTjaString(mc: McChart): string {
 
   type Ev = { f: { n: number; d: number }; kind: 'note' | 'bpm' | 'hs' | 'ggt' | 'showbar'; val: number };
   const events: Ev[] = [];
-  const mapCode = [1, 2, 3, 4, 5, 6, 7];
+  const mapCode = [1, 3, 2, 4, 5, 6, 7];
   for (const n of notesAll) {
     if (n.style === undefined || n.type === 1 || n.style === 7) continue;
     events.push({ f: beatArrToFrac(n.beat), kind: 'note', val: mapCode[n.style] || 1 });
@@ -182,8 +181,4 @@ export function convertMcToTjaString(mc: McChart): string {
   }
   lines.push('#END', '');
   return lines.join('\r\n');
-}
-
-export function encodeShiftJIS(str: string): Uint8Array {
-  return new Uint8Array(Encoding.convert(Encoding.stringToCode(str), { to: 'SJIS', from: 'UNICODE' }));
 }

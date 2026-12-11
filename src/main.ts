@@ -21,7 +21,7 @@ import {
 import { decodeTjaBytes, parseTja } from './tjaImport';
 import { createDemoChart, createDemoWavBlob, createEmptyChart } from './demoChart';
 import { clearSessionDB, loadSessionFromDB, saveSessionToDB } from './storage';
-import { convertMcToTjaString, encodeShiftJIS, sanitizeFilename } from './tjaExport';
+import { convertMcToTjaString, sanitizeFilename } from './tjaExport';
 import type { BeatArr, Frac, Keybinds, McChart, McEffectPoint, McNote } from './types';
 
 const STANDARD_DIVIDES = [2, 3, 4, 6, 8, 12, 16, 24, 32];
@@ -144,16 +144,14 @@ const state = {
   zoomScale: 1.0,
   pxPerBeat: 240,
   divide: 4,
-  speed: 100,
   chartSpeed: 1,
-  songVolume: 30,
-  noteVolume: 30,
+  songVolume: 10,
+  noteVolume: 10,
   uiScale: 100,
   laneScale: 100,
-  autoPlay: true,
   lastAutoBeat: -1,
 
-  activeTool: 'donka' as 'donka' | 'renda' | 'balloon' | 'fx',
+  activeTool: 'donka' as 'donka' | 'renda' | 'balloon',
   noteSize: 0,
   noteColor: 0,
   pendingStartBeat: null as Frac | null,
@@ -188,11 +186,10 @@ function $(id: string): HTMLElement {
   return document.getElementById(id)!;
 }
 
-// ==================== SETTINGS & TOAST ====================
 function loadSettings(): void {
   try {
     const cs = parseFloat(localStorage.getItem('taiko_chart_speed') || '');
-    if (!isNaN(cs) && cs >= 1 && cs <= 2) state.chartSpeed = cs;
+    if (!isNaN(cs) && cs >= 0.1 && cs <= 2) state.chartSpeed = cs;
     const kb = localStorage.getItem('taiko_keybinds');
     if (kb) state.keybinds = { ...DEFAULT_KEYBINDS, ...(JSON.parse(kb) as Keybinds) };
     const sv = parseInt(localStorage.getItem('taiko_song_vol') || '', 10);
@@ -203,9 +200,7 @@ function loadSettings(): void {
     if (!isNaN(us) && us >= 50 && us <= 150) state.uiScale = us;
     const ls = parseInt(localStorage.getItem('taiko_lane_scale') || '', 10);
     if (!isNaN(ls) && ls >= 40 && ls <= 150) state.laneScale = ls;
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function saveSettings(): void {
@@ -216,9 +211,7 @@ function saveSettings(): void {
     localStorage.setItem('taiko_note_vol', String(state.noteVolume));
     localStorage.setItem('taiko_ui_scale', String(state.uiScale));
     localStorage.setItem('taiko_lane_scale', String(state.laneScale));
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 let saveTimer: number | undefined;
@@ -253,7 +246,6 @@ function showToast(msg: string, ms = 2200): void {
   toastTimer = window.setTimeout(() => el.classList.add('hidden'), ms);
 }
 
-// ==================== CHART HELPERS ====================
 function getBgmNote(): McNote | undefined {
   return (state.chart?.note || []).find((n) => n.type === 1 || n.sound);
 }
@@ -286,7 +278,6 @@ function audioPosToChartTime(audioPos: number): number {
   return audioPos + getBgmTimeOffsetSec();
 }
 
-// ==================== EFFECTS ====================
 function getEffectsSorted(): McEffectPoint[] {
   if (!state.chart) return [];
   if (!Array.isArray(state.chart.effect)) state.chart.effect = [];
@@ -320,11 +311,16 @@ function getEffectiveValueAt(
   strictBefore = false
 ): number {
   let val = defaultVal;
+  let best: Frac | null = null;
   for (const e of getEffectsSorted()) {
     const v = e[key];
     if (v === undefined) continue;
-    const cmp = cmpFrac(beatArrToFrac(e.beat), beatFrac);
-    if (strictBefore ? cmp < 0 : cmp <= 0) val = v;
+    const ef = beatArrToFrac(e.beat);
+    const cmp = cmpFrac(ef, beatFrac);
+    if ((strictBefore ? cmp < 0 : cmp <= 0) && (!best || cmpFrac(ef, best) >= 0)) {
+      best = ef;
+      val = v;
+    }
   }
   return val;
 }
@@ -417,7 +413,6 @@ function getBarLines(maxBeat: number): number[] {
   return lines;
 }
 
-// ==================== LOAD CHART ====================
 function openChartInEditor(
   chartObj: McChart,
   chartFileName: string,
@@ -441,9 +436,7 @@ function openChartInEditor(
   }
 
   const divVal = state.chart.extra.test.divide ?? 4;
-  const spdVal = state.chart.extra.test.speed ?? 100;
   state.divide = ALL_DIVIDES.includes(divVal) ? divVal : 4;
-  state.speed = SPEED_STEPS.includes(spdVal) ? spdVal : 100;
 
   if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
   state.audioBlob = audioBlob;
@@ -609,36 +602,29 @@ function renderPendingFilesUI(): void {
   }</div><div>画像: ${imgNames.length ? imgNames.join(', ') : 'なし'}</div>`;
 }
 
-// ==================== PLAYBACK ====================
 let rafId = 0;
 let audioPlayPending = false;
 let usingWebAudioClock = false;
 let anchorCtxTime = 0;
 
 function getEffectivePlaybackRate(): number {
-  return Math.max(0.1, Math.min(2.0, (state.speed / 100) * state.chartSpeed));
+  return Math.max(0.1, Math.min(2, state.chartSpeed));
 }
 
 function stopAudioNodes(): void {
   if (state.audioSource) {
     try {
       state.audioSource.stop();
-    } catch {
-      // ignore
-    }
+    } catch {}
     try {
       state.audioSource.disconnect();
-    } catch {
-      // ignore
-    }
+    } catch {}
     state.audioSource = null;
   }
   if (state.audioEl) {
     try {
       state.audioEl.pause();
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 }
 
@@ -735,9 +721,7 @@ function seekToTime(sec: number): void {
     if (audioPos >= 0) {
       try {
         state.audioEl.currentTime = Math.min(audioPos, state.audioEl.duration || audioPos);
-      } catch {
-        // ignore
-      }
+      } catch {}
     } else if (!state.audioEl.paused) {
       state.audioEl.pause();
     }
@@ -745,16 +729,83 @@ function seekToTime(sec: number): void {
   renderAll();
 }
 
-// ==================== TEST PLAY (AUTO MODE) ====================
 const tpScreen = $('testPlayScreen');
 const tpCanvas = $('testPlayCanvas') as HTMLCanvasElement;
-const tpCtx = tpCanvas.getContext('2d')!;
+const tpCtx = tpCanvas.getContext('2d', { alpha: false })!;
 let tpActive = false;
 let tpCombo = 0;
 let tpHitFlash = 0;
 let tpHitColor = '#facc15';
 let tpSavedTimeBeforeOpen = 0;
 let tpStartTime = 0;
+let tpNotes: { st: number; nt: number; et: number; spd: number }[] = [];
+let tpBars: { bt: number; spd: number }[] = [];
+let tpGgt: { t: number; on: boolean }[] = [];
+
+function buildTestPlayData(): void {
+  const chart = state.chart;
+  if (!chart) return;
+  const spdAt = (f: Frac): number => (getBpmAtBeat(fracToFloat(f)) / 60) * getEffectiveValueAt(f, 'hs', 1);
+  let maxBeat = 0;
+  tpNotes = getPlayableNotes()
+    .map((n) => {
+      const nf = beatArrToFrac(n.beat);
+      const st = n.style ?? 0;
+      const eb = st >= 4 && n.endbeat ? beatFloatOf(n.endbeat) : NaN;
+      maxBeat = Math.max(maxBeat, fracToFloat(nf), isNaN(eb) ? 0 : eb);
+      return { st, nt: beatToTime(chart, fracToFloat(nf)), et: isNaN(eb) ? NaN : beatToTime(chart, eb), spd: spdAt(nf) };
+    })
+    .sort((a, b) => b.nt - a.nt);
+  tpBars = getBarLines(maxBeat + 8).map((bl) => ({ bt: beatToTime(chart, bl), spd: spdAt(floatToFrac(bl)) }));
+  tpGgt = getEffectsSorted()
+    .filter((e) => e.ggt !== undefined)
+    .map((e) => ({ t: beatToTime(chart, beatFloatOf(e.beat)), on: e.ggt === 1 }))
+    .sort((a, b) => a.t - b.t);
+}
+
+function resizeTpCanvas(): void {
+  const dpr = window.devicePixelRatio || 1;
+  const wrap = tpCanvas.parentElement!;
+  tpCanvas.width = Math.max(1, Math.floor(wrap.clientWidth * dpr));
+  tpCanvas.height = Math.max(1, Math.floor(wrap.clientHeight * dpr));
+  tpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+const bgLayers = new Map<string, HTMLCanvasElement>();
+function getBgLayer(w: number, h: number, base: string, alpha: number, dim: number): HTMLCanvasElement | null {
+  const img = state.bgImg;
+  if (!img || !img.complete || !img.width) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const key = `${state.bgUrl}|${w}|${h}|${dpr}|${base}|${alpha}|${dim}`;
+  const hit = bgLayers.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.floor(w * dpr));
+  c.height = Math.max(1, Math.floor(h * dpr));
+  const g = c.getContext('2d')!;
+  g.scale(dpr, dpr);
+  g.fillStyle = base;
+  g.fillRect(0, 0, w, h);
+  g.globalAlpha = alpha;
+  const sc = Math.max(w / img.width, h / img.height);
+  g.drawImage(img, (w - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc);
+  g.globalAlpha = 1;
+  g.fillStyle = `rgba(0, 0, 0, ${dim})`;
+  g.fillRect(0, 0, w, h);
+  if (bgLayers.size > 4) bgLayers.clear();
+  bgLayers.set(key, c);
+  return c;
+}
+
+function drawBackground(c: CanvasRenderingContext2D, w: number, h: number, base: string, alpha: number, dim: number): void {
+  const layer = getBgLayer(w, h, base, alpha, dim);
+  if (layer) {
+    c.drawImage(layer, 0, 0, w, h);
+  } else {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+  }
+}
 
 function tickPlayback(now: number): void {
   if (!state.isPlaying) return;
@@ -806,43 +857,40 @@ function tickPlayback(now: number): void {
   }
   state.currentTime = nextTime;
 
-  if (state.autoPlay) {
-    const curBeat = timeToBeat(state.chart, state.currentTime);
-    for (const n of getPlayableNotes()) {
-      const nb = beatFloatOf(n.beat);
-      if (nb > state.lastAutoBeat && nb <= curBeat) {
-        if (n.style === 0 || n.style === 1) {
-          playTaikoSe('don', n.style === 1, state.noteVolume);
-          if (tpActive) {
-            tpCombo++;
-            tpHitFlash = 0.85;
-            tpHitColor = '#f87171';
-          }
-        } else if (n.style === 2 || n.style === 3) {
-          playTaikoSe('ka', n.style === 3, state.noteVolume);
-          if (tpActive) {
-            tpCombo++;
-            tpHitFlash = 0.85;
-            tpHitColor = '#38bdf8';
-          }
-        } else if (n.style === 6 || n.style === 7) {
-          playTaikoSe('balloon', n.style === 7, state.noteVolume);
-        } else {
-          playTaikoSe('don', n.style === 5, state.noteVolume);
+  const curBeat = timeToBeat(state.chart, state.currentTime);
+  for (const n of getPlayableNotes()) {
+    const nb = beatFloatOf(n.beat);
+    if (nb > state.lastAutoBeat && nb <= curBeat) {
+      if (n.style === 0 || n.style === 1) {
+        playTaikoSe('don', n.style === 1, state.noteVolume);
+        if (tpActive) {
+          tpCombo++;
+          tpHitFlash = 0.85;
+          tpHitColor = '#f87171';
         }
+      } else if (n.style === 2 || n.style === 3) {
+        playTaikoSe('ka', n.style === 3, state.noteVolume);
+        if (tpActive) {
+          tpCombo++;
+          tpHitFlash = 0.85;
+          tpHitColor = '#38bdf8';
+        }
+      } else if (n.style === 6 || n.style === 7) {
+        playTaikoSe('balloon', n.style === 7, state.noteVolume);
+      } else {
+        playTaikoSe('don', n.style === 5, state.noteVolume);
       }
     }
-    state.lastAutoBeat = curBeat;
   }
+  state.lastAutoBeat = curBeat;
 
   if (tpActive) renderTestPlay();
   else renderAllNow();
   rafId = requestAnimationFrame(tickPlayback);
 }
 
-// ==================== CANVAS RENDERING ====================
 const editorCanvas = $('editorCanvas') as HTMLCanvasElement;
-const ctx = editorCanvas.getContext('2d')!;
+const ctx = editorCanvas.getContext('2d', { alpha: false })!;
 
 function drawLongNote(
   c: CanvasRenderingContext2D,
@@ -935,21 +983,7 @@ function renderAllNow(): void {
   if (!state.chart) return;
   const w = editorCanvas.clientWidth;
   const h = editorCanvas.clientHeight;
-  ctx.clearRect(0, 0, w, h);
-
-  ctx.fillStyle = '#0b0d12';
-  ctx.fillRect(0, 0, w, h);
-  if (state.bgImg && state.bgImg.complete) {
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    const scale = Math.max(w / state.bgImg.width, h / state.bgImg.height);
-    const iw = state.bgImg.width * scale;
-    const ih = state.bgImg.height * scale;
-    ctx.drawImage(state.bgImg, (w - iw) / 2, (h - ih) / 2, iw, ih);
-    ctx.restore();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.fillRect(0, 0, w, h);
-  }
+  drawBackground(ctx, w, h, '#0b0d12', 0.55, 0.42);
 
   const laneH = getLaneH(h);
   const laneTop = Math.floor((h - laneH) / 2);
@@ -958,7 +992,6 @@ function renderAllNow(): void {
   const pxPerBeat = state.pxPerBeat;
   const beatToX = (b: number) => JUDGE_X + (b - curBeat) * pxPerBeat;
 
-  // Left Vertical Beat Ruler
   ctx.fillStyle = 'rgba(8, 10, 15, 0.86)';
   ctx.fillRect(0, 0, RULER_W, h);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
@@ -972,8 +1005,9 @@ function renderAllNow(): void {
   const minRulerB = Math.max(0, curBeat - h / 2 / rulerPxPerBeat - 1);
   const maxRulerB = curBeat + h / 2 / rulerPxPerBeat + 1;
   const div = state.divide;
+  const rulerSubs = rulerPxPerBeat / div < 3 ? 1 : div;
   for (let b = Math.floor(minRulerB); b <= Math.ceil(maxRulerB); b++) {
-    for (let s = 0; s < div; s++) {
+    for (let s = 0; s < rulerSubs; s++) {
       const bf = b + s / div;
       const y = laneMid - (bf - curBeat) * rulerPxPerBeat;
       if (y < 0 || y > h) continue;
@@ -1015,7 +1049,6 @@ function renderAllNow(): void {
   ctx.closePath();
   ctx.fill();
 
-  // Vertical Minimap
   const maxT = getMaxChartTime();
   const maxB = timeToBeat(state.chart, maxT);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -1054,7 +1087,6 @@ function renderAllNow(): void {
   ctx.fillText(fmtTimeStr(maxT), 0, 0);
   ctx.restore();
 
-  // Center Horizontal Taiko Lane
   const laneStartX = PLAY_X;
   ctx.fillStyle = 'rgba(20, 24, 34, 0.78)';
   ctx.fillRect(laneStartX, laneTop, w - laneStartX, laneH);
@@ -1088,8 +1120,9 @@ function renderAllNow(): void {
   }
 
   const isMajorSub = [1, 2, 3, 4].includes(div);
+  const laneSubs = pxPerBeat / div < 4 ? 1 : div;
   for (let b = Math.floor(minVisBeat); b <= Math.ceil(maxVisBeat); b++) {
-    for (let s = 0; s < div; s++) {
+    for (let s = 0; s < laneSubs; s++) {
       const bf = b + s / div;
       const x = beatToX(bf);
       if (x < laneStartX || x > w + 10) continue;
@@ -1135,7 +1168,6 @@ function renderAllNow(): void {
     ctx.stroke();
   }
 
-  // Judgment Circle + Center Hairline
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1152,7 +1184,6 @@ function renderAllNow(): void {
   ctx.beginPath();
   ctx.arc(JUDGE_X, laneMid, Math.round(laneH * 0.23), 0, Math.PI * 2);
   ctx.stroke();
-
 
   const visNotes: { n: McNote; sb: number }[] = [];
   for (const n of notes) {
@@ -1197,7 +1228,6 @@ function renderAllNow(): void {
     ctx.stroke();
   }
 
-  // FX Labels (always visible, center-aligned over beat x)
   ctx.font = `bold ${fpx(16)}px monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1257,25 +1287,30 @@ function renderAllNow(): void {
   updateHud();
 }
 
+const hudCache = new Map<string, string>();
+function setHudText(id: string, txt: string): void {
+  if (hudCache.get(id) === txt) return;
+  hudCache.set(id, txt);
+  $(id).textContent = txt;
+}
+
 function updateHud(): void {
-  $('hudTime').textContent = fmtTimeStr(state.currentTime);
+  setHudText('hudTime', fmtTimeStr(state.currentTime));
   const curB = timeToBeat(state.chart, state.currentTime);
   const snapped = snapBeat(curB, state.divide);
-  $('hudBeat').textContent = formatFrac(snapped);
-  $('hudBpm').textContent = `BPM ${getBpmAtBeat(curB)}`;
-  $('hudDiv').textContent = `1/${state.divide}`;
+  setHudText('hudBeat', formatFrac(snapped));
+  setHudText('hudBpm', `BPM ${getBpmAtBeat(curB)}`);
+  setHudText('hudDiv', `1/${state.divide}`);
 
   if (state.fxOpen) {
     const hs = getEffectiveValueAt(snapped, 'hs', 1);
     const sc = getEffectiveValueAt(snapped, 'scroll', 1);
     const sg = getEffectiveValueAt(snapped, 'sign', 4);
     const ggt = getEffectiveValueAt(snapped, 'ggt', 0);
-    $('fxStatusLine').textContent =
-      `here: HS ${hs}, scroll ${sc}, beats/bar ${sg}${ggt ? ', GOGO' : ''}`;
+    setHudText('fxStatusLine', `here: HS ${hs}, scroll ${sc}, beats/bar ${sg}${ggt ? ', GOGO' : ''}`);
   }
 }
 
-// ==================== TEST PLAY RENDER ====================
 function openTestPlay(fromCurrent = false): void {
   if (!state.chart) return;
   stopPlayback();
@@ -1284,14 +1319,10 @@ function openTestPlay(fromCurrent = false): void {
   tpCombo = 0;
   tpHitFlash = 0;
   $('tpTitle').textContent = state.chart?.meta?.song?.title || state.chartName;
-  $('tpSpeedInfo').textContent = `Chart Speed: ${state.chartSpeed}x`;
+  $('tpSpeedInfo').textContent = `再生速度 ${fmtRate(state.chartSpeed)}`;
   tpScreen.classList.remove('hidden');
-
-  const dpr = window.devicePixelRatio || 1;
-  const wrap = tpCanvas.parentElement!;
-  tpCanvas.width = Math.max(1, Math.floor(wrap.clientWidth * dpr));
-  tpCanvas.height = Math.max(1, Math.floor(wrap.clientHeight * dpr));
-  tpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  resizeTpCanvas();
+  buildTestPlayData();
 
   tpStartTime = fromCurrent ? tpSavedTimeBeforeOpen : 0;
   state.currentTime = tpStartTime;
@@ -1301,6 +1332,7 @@ function openTestPlay(fromCurrent = false): void {
 function retryTestPlay(): void {
   if (!tpActive) return;
   stopPlayback();
+  buildTestPlayData();
   tpCombo = 0;
   tpHitFlash = 0;
   state.currentTime = tpStartTime;
@@ -1318,32 +1350,18 @@ function closeTestPlay(): void {
 function renderTestPlay(): void {
   const w = tpCanvas.clientWidth;
   const h = tpCanvas.clientHeight;
-  tpCtx.clearRect(0, 0, w, h);
-  tpCtx.fillStyle = '#0a0c12';
-  tpCtx.fillRect(0, 0, w, h);
-
-  if (state.bgImg && state.bgImg.complete) {
-    tpCtx.save();
-    tpCtx.globalAlpha = 0.45;
-    const sc = Math.max(w / state.bgImg.width, h / state.bgImg.height);
-    tpCtx.drawImage(
-      state.bgImg,
-      (w - state.bgImg.width * sc) / 2,
-      (h - state.bgImg.height * sc) / 2,
-      state.bgImg.width * sc,
-      state.bgImg.height * sc
-    );
-    tpCtx.restore();
-    tpCtx.fillStyle = 'rgba(0,0,0,0.45)';
-    tpCtx.fillRect(0, 0, w, h);
-  }
+  drawBackground(tpCtx, w, h, '#0a0c12', 0.45, 0.45);
 
   const laneH = getLaneH(h);
   const laneTop = Math.floor((h - laneH) / 2);
   const laneMid = laneTop + laneH / 2;
   const judgeX = Math.min(220, Math.max(110, Math.floor(w * 0.18)));
-  const curBeat = timeToBeat(state.chart, state.currentTime);
-  const isGgt = getEffectiveValueAt(floatToFrac(curBeat), 'ggt', 0) === 1;
+  const t = state.currentTime;
+  let isGgt = false;
+  for (const g of tpGgt) {
+    if (g.t > t + 1e-6) break;
+    isGgt = g.on;
+  }
 
   tpCtx.fillStyle = isGgt ? 'rgba(69, 26, 3, 0.82)' : 'rgba(18, 22, 32, 0.86)';
   tpCtx.fillRect(0, laneTop, w, laneH);
@@ -1372,42 +1390,28 @@ function renderTestPlay(): void {
   tpCtx.arc(judgeX, laneMid, Math.round(laneH * 0.31), 0, Math.PI * 2);
   tpCtx.stroke();
 
-  const basePxPerSec = 420;
-  const notes = getPlayableNotes();
-  const barLines = getBarLines(curBeat + 24);
-  for (const bl of barLines) {
-    const bt = beatToTime(state.chart, bl);
-    const hs = getEffectiveValueAt(floatToFrac(bl), 'hs', 1);
-    const x = judgeX + (bt - state.currentTime) * basePxPerSec * hs * state.chartSpeed;
+  const pxPerBeat = Math.max(240 * UI, Math.round(laneH * 1.5));
+  tpCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+  tpCtx.lineWidth = 1.5;
+  tpCtx.beginPath();
+  for (const b of tpBars) {
+    const x = judgeX + (b.bt - t) * b.spd * pxPerBeat;
     if (x < -10 || x > w + 10) continue;
-    tpCtx.strokeStyle = 'rgba(255,255,255,0.45)';
-    tpCtx.lineWidth = 1.5;
-    tpCtx.beginPath();
     tpCtx.moveTo(x, laneTop);
     tpCtx.lineTo(x, laneTop + laneH);
-    tpCtx.stroke();
   }
+  tpCtx.stroke();
 
-  const tpNotes = notes
-    .map((n) => {
-      const nf = beatArrToFrac(n.beat);
-      return { n, nf, nt: beatToTime(state.chart!, fracToFloat(nf)) };
-    })
-    .sort((a, b) => b.nt - a.nt);
-  for (const { n, nf, nt } of tpNotes) {
-    const st = n.style ?? 0;
-    const hs = getEffectiveValueAt(nf, 'hs', 1);
-    const sx = judgeX + (nt - state.currentTime) * basePxPerSec * hs * state.chartSpeed;
-
-    if (st >= 4 && n.endbeat) {
-      const ef = beatArrToFrac(n.endbeat);
-      const et = beatToTime(state.chart, fracToFloat(ef));
-      const ex = judgeX + (et - state.currentTime) * basePxPerSec * hs * state.chartSpeed;
+  for (const { st, nt, et, spd } of tpNotes) {
+    const v = spd * pxPerBeat;
+    const sx = judgeX + (nt - t) * v;
+    if (st >= 4 && !isNaN(et)) {
+      const ex = judgeX + (et - t) * v;
       const r = st === 5 || st === 7 ? Math.round(laneH * 0.28) : Math.round(laneH * 0.21);
       if (ex + r < judgeX - 40 || sx - r > w + 60) continue;
       drawLongNote(tpCtx, sx, ex, laneMid, r, st);
     } else {
-      if (nt < state.currentTime - 0.02 || sx > w + 60) continue;
+      if (nt < t - 0.02 || sx > w + 60 || sx < -60) continue;
       const isBig = st === 1 || st === 3;
       const isKa = st === 2 || st === 3;
       const r = isBig ? Math.round(laneH * 0.28) : Math.round(laneH * 0.21);
@@ -1428,7 +1432,6 @@ function renderTestPlay(): void {
   if (tpCombo > 0) tpCtx.fillText(`${tpCombo}`, judgeX, laneTop - 32 * UI);
 }
 
-// ==================== CANVAS INTERACTION ====================
 type DragState =
   | { type: 'minimap' }
   | { type: 'rulerScroll'; startY: number; startTime: number }
@@ -1626,9 +1629,7 @@ editorCanvas.addEventListener('pointerdown', (e) => {
   }
   try {
     editorCanvas.setPointerCapture(e.pointerId);
-  } catch {
-    // ignore
-  }
+  } catch {}
   const rect = editorCanvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
 
@@ -1733,7 +1734,6 @@ function seekPrevGrid(): void {
   seekToTime(beatToTime(state.chart, fracToFloat(cmpFrac(prev, frac(0, 1)) < 0 ? frac(0, 1) : prev)));
 }
 
-// ==================== UI & MODALS ====================
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1750,7 +1750,7 @@ function prepareChartForSave(): void {
   if (!state.chart.extra) state.chart.extra = {};
   if (!state.chart.extra.test) state.chart.extra.test = {};
   state.chart.extra.test.divide = state.divide;
-  state.chart.extra.test.speed = state.speed;
+  state.chart.extra.test.speed = Math.max(10, Math.min(100, Math.round(state.chartSpeed * 100)));
   sortAndCleanEffects();
 }
 
@@ -1848,32 +1848,40 @@ function renderSpeedPopup(): void {
   SPEED_STEPS.forEach((s) => {
     const btn = document.createElement('button');
     btn.className =
-      state.speed === s
+      Math.abs(state.chartSpeed * 100 - s) < 1e-6
         ? 'py-1.5 rounded-sm bg-sky-500/25 text-sky-300 font-bold'
         : 'py-1.5 rounded-sm hover:bg-white/10 text-gray-200';
-    btn.textContent = s === 100 ? '1x' : `${s / 100}x`;
+    btn.textContent = `${s / 100}x`;
     btn.onclick = () => {
-      state.speed = s;
-      if (state.chart?.extra?.test) {
-        state.chart.extra.test.speed = s;
-        scheduleAutoSave();
-      }
       state.speedFlyoutOpen = false;
-      syncUiControls();
-      if (state.isPlaying) {
-        stopPlayback();
-        startPlayback();
-      }
+      setPlaybackRate(s / 100);
     };
     list.appendChild(btn);
   });
+}
+
+const fmtRate = (v: number): string => `${Number(v.toFixed(3))}x`;
+
+function setPlaybackRate(v: number): void {
+  state.chartSpeed = Number(Math.max(0.1, Math.min(2, v)).toFixed(3));
+  saveSettings();
+  $('chartSpeedModalVal').textContent = fmtRate(state.chartSpeed);
+  $('tpSpeedInfo').textContent = `再生速度 ${fmtRate(state.chartSpeed)}`;
+  syncUiControls();
+  if (state.isPlaying) {
+    stopPlayback();
+    startPlayback();
+  }
 }
 
 function syncUiControls(): void {
   $('iconPlay').classList.toggle('hidden', state.isPlaying);
   $('iconPause').classList.toggle('hidden', !state.isPlaying);
   $('btnTpPause').textContent = state.isPlaying ? '一時停止' : '再開';
-  $('chartSpeedLabel').textContent = `${state.chartSpeed}x`;
+  const rateTxt = fmtRate(state.chartSpeed);
+  const rateLbl = $('chartSpeedLabel');
+  rateLbl.textContent = rateTxt;
+  rateLbl.style.fontSize = rateTxt.length > 5 ? '9px' : rateTxt.length > 4 ? '10px' : '';
 
   $('moreFlyout').classList.toggle('hidden', !state.moreFlyoutOpen);
   $('divideFlyout').classList.toggle('hidden', !state.divideFlyoutOpen);
@@ -1926,8 +1934,8 @@ function syncUiControls(): void {
   $('fxScrollVal').textContent = String(state.fxScroll);
   $('fxSignVal').textContent = String(state.fxSign);
 
-  renderDividePopup();
-  renderSpeedPopup();
+  if (state.divideFlyoutOpen) renderDividePopup();
+  if (state.speedFlyoutOpen) renderSpeedPopup();
   syncSelectionButtons();
   syncGradientUI();
 }
@@ -1952,7 +1960,6 @@ $('btnNumOk').addEventListener('click', () => {
   numCallback = null;
 });
 
-// ==================== EVENT WIRING ====================
 const dropZone = $('dropZone');
 const fileInput = $('fileInput') as HTMLInputElement;
 dropZone.addEventListener('click', () => fileInput.click());
@@ -2064,34 +2071,19 @@ $('noteVolSlider').addEventListener('input', (e) => {
 });
 
 $('btnChartSpeed').addEventListener('click', () => {
-  $('chartSpeedModalVal').textContent = `${state.chartSpeed}x`;
+  closeAllPopups();
+  $('chartSpeedModalVal').textContent = fmtRate(state.chartSpeed);
   $('chartSpeedModal').classList.remove('hidden');
 });
 $('btnCsClose').addEventListener('click', () => $('chartSpeedModal').classList.add('hidden'));
-$('btnCsReset').addEventListener('click', () => {
-  state.chartSpeed = 1;
-  saveSettings();
-  $('chartSpeedModalVal').textContent = '1x';
-  syncUiControls();
-  if (state.isPlaying) {
-    stopPlayback();
-    startPlayback();
-  }
-});
+$('btnCsReset').addEventListener('click', () => setPlaybackRate(1));
 $('btnCsInput').addEventListener('click', () => {
-  openNumericModal('Chart Speed (1〜2)', state.chartSpeed, (val) => {
-    if (val < 1 || val > 2) {
-      showToast('範囲外');
+  openNumericModal('再生速度 (0.1〜2.0)', state.chartSpeed, (val) => {
+    if (!(val >= 0.1 && val <= 2)) {
+      showToast('0.1〜2.0 の範囲で入力してください');
       return;
     }
-    state.chartSpeed = Number(val.toFixed(3));
-    saveSettings();
-    $('chartSpeedModalVal').textContent = `${state.chartSpeed}x`;
-    syncUiControls();
-    if (state.isPlaying) {
-      stopPlayback();
-      startPlayback();
-    }
+    setPlaybackRate(val);
   });
 });
 
@@ -2150,7 +2142,6 @@ $('btnCancelAction').addEventListener('click', () => {
   }
   updateActionBanner();
 });
-
 
 $('btnSelectMode').addEventListener('click', () => {
   state.selectMode = !state.selectMode;
@@ -2393,7 +2384,6 @@ $('btnGradApply').addEventListener('click', () => {
   showToast(`${state.gradFrom} → ${state.gradTo}, ${n + 1} points`);
 });
 
-// Exports
 $('btnExportMc').addEventListener('click', () => {
   if (!state.chart) return;
   prepareChartForSave();
@@ -2429,14 +2419,19 @@ $('btnExportMcz').addEventListener('click', async () => {
   );
   closeAllPopups();
 });
-$('btnExportTja').addEventListener('click', () => {
+async function encodeShiftJIS(str: string): Promise<Uint8Array> {
+  const { default: Encoding } = await import('encoding-japanese');
+  return new Uint8Array(Encoding.convert(Encoding.stringToCode(str), { to: 'SJIS', from: 'UNICODE' }));
+}
+
+$('btnExportTja').addEventListener('click', async () => {
   if (!state.chart) return;
   prepareChartForSave();
   const base = sanitizeFilename(
     state.chart?.meta?.song?.title,
     state.chartName.replace(/\.mc$/i, '')
   );
-  const sjis = encodeShiftJIS(convertMcToTjaString(state.chart));
+  const sjis = await encodeShiftJIS(convertMcToTjaString(state.chart));
   downloadBlob(
     new Blob([sjis as Uint8Array<ArrayBuffer>], { type: 'text/plain;charset=shift_jis' }),
     `${base}.tja`
@@ -2451,7 +2446,7 @@ $('btnExportTjaZip').addEventListener('click', async () => {
     state.chartName.replace(/\.mc$/i, '')
   );
   const files: Record<string, Uint8Array> = {
-    [`${base}/${base}.tja`]: encodeShiftJIS(convertMcToTjaString(state.chart)),
+    [`${base}/${base}.tja`]: await encodeShiftJIS(convertMcToTjaString(state.chart)),
   };
   if (state.audioBlob) {
     files[`${base}/${getBgmNote()?.sound || state.audioName || 'song.ogg'}`] = new Uint8Array(
@@ -2471,7 +2466,6 @@ $('btnExportTjaZip').addEventListener('click', async () => {
   closeAllPopups();
 });
 
-// Meta / BPM / KeyConfig / License
 $('dockMeta').addEventListener('click', () => {
   closeAllPopups();
   if (!state.chart) return;
@@ -2801,6 +2795,10 @@ window.addEventListener('resize', () => {
   if (state.chart) {
     resizeCanvases();
     renderAllNow();
+  }
+  if (tpActive) {
+    resizeTpCanvas();
+    renderTestPlay();
   }
 });
 
